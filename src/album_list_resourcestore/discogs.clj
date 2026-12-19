@@ -3,12 +3,18 @@
             [environ.core :refer [env]]
             [cheshire.core :as cheshire :refer :all]))
 
+(defn- discogs-headers []
+  (let [token (env :discogs-token)]
+    (cond-> {"User-Agent" "album-list-resourcestore"
+             "Accept" "application/json"}
+      (seq token) (assoc "Authorization" (str "Discogs token=" token)))))
+
 (defn get-resource [url]
-  (let [search-result (cheshire/parse-string (get (client/get url) :body))]
+  (let [search-result (cheshire/parse-string (:body (client/get url {:headers (discogs-headers)})))]
     {:name (get search-result "title")
      :label (get (first (get search-result "labels")) "name")
      :year (get search-result "year")
-     :songs (map #(get % "title") (get search-result "tracklist"))}))
+     :songs (mapv #(get % "title") (get search-result "tracklist"))}))
 
 (defn get-album-data [data]
   (let [result (first (get data "results"))]
@@ -17,11 +23,10 @@
       [])))
 
 (defn search [barcode]
-  (let [auth-token (env :discogs-token)
-        search-result (client/get "https://api.discogs.com/database/search"
+  (let [search-result (client/get "https://api.discogs.com/database/search"
                                   {:query-params {"q" barcode}
-                                   :headers {"Authorization" (str "Discogs token=" auth-token)}})]
+                                   :headers (discogs-headers)})]
     (cond
-      (= (get search-result :status) 200) (get-album-data (cheshire/parse-string
-                                                           (get search-result :body)))
+      (= (:status search-result) 200) (get-album-data (cheshire/parse-string
+                                                       (:body search-result)))
       :else [])))
